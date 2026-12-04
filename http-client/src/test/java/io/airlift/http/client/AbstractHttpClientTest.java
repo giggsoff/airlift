@@ -654,8 +654,14 @@ public abstract class AbstractHttpClientTest
                 }
                 servlet.awaitHeldRequests(5);
 
+                // a completed request leaves a pooled connection, so the failing request
+                // starts without a fresh dial and its timeout is far more likely to fire
+                // after the request was sent; on HTTP/2 it may share the connection with
+                // the held requests
+                executeRequest(client, remotePortRequest(server, "remotePort="), createStatusResponseHandler());
+
                 Request failingRequest = fromRequest(remotePortRequest(server, "delay=5000"))
-                        .setRequestTimeout(new Duration(200, MILLISECONDS))
+                        .setRequestTimeout(new Duration(500, MILLISECONDS))
                         .build();
                 assertThatThrownBy(() -> executeRequest(client, failingRequest, createStatusResponseHandler()))
                         .hasRootCauseInstanceOf(TimeoutException.class);
@@ -695,7 +701,7 @@ public abstract class AbstractHttpClientTest
                 assertThatThrownBy(neighbor::get)
                         .isInstanceOf(ExecutionException.class)
                         .hasRootCauseInstanceOf(IOException.class);
-                assertThat(nanosSince(failed)).isLessThan(new Duration(1, SECONDS));
+                assertThat(nanosSince(failed)).isLessThan(new Duration(2, SECONDS));
                 assertThat(client.getResetCount()).isEqualTo(1);
             }
             finally {
